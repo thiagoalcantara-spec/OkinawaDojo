@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Impactômetro Suave</title>
+  <style>
+    :root {
+      --bg1: #050816;
+      --bg2: #0f172e;
+      --panel: rgba(255,255,255,0.08);
+      --text: #f4f7ff;
+      --muted: #aeb8d6;
+      --ok: #39d98a;
+      --warn: #ffd166;
+      --high: #ff9f43;
+      --extreme: #ff5d73;
+      --accent: #6ea8fe;
+      --glow: 0 0 35px rgba(110, 168, 254, 0.22);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at top, #1b2958 0%, var(--bg2) 35%, var(--bg1) 100%);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      overflow-x: hidden;
+      overflow-y: auto;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    body.fullscreen-mode {
+      background: #000 !important;
+    }
+
+    .app {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 12px;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .topbar, .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--muted);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .badge strong { color: var(--text); }
+
+    .main {
+      display: grid;
+      grid-template-rows: auto auto 1fr auto auto;
+      gap: 14px;
+      align-items: center;
+      justify-items: center;
+      text-align: center;
+    }
+
+    .title {
+      font-size: clamp(24px, 4vw, 42px);
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      margin-top: 6px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: clamp(14px, 2.1vw, 18px);
+      max-width: 920px;
+      line-height: 1.45;
+    }
+
+    .score-wrap {
+      width: min(94vw, 980px);
+      background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.05));
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 30px;
+      box-shadow: var(--glow);
+      padding: 18px 18px 26px;
+      backdrop-filter: blur(8px);
+    }
+
+    .impact-state {
+      font-size: clamp(18px, 3vw, 28px);
+      color: var(--warn);
+      min-height: 1.3em;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+
+    .score {
+      font-size: clamp(120px, 28vw, 320px);
+      line-height: 0.9;
+      font-weight: 900;
+      letter-spacing: -5px;
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      text-shadow: 0 0 42px rgba(255,255,255,0.18);
+      margin: 0;
+      transform: scale(1);
+      transition: transform 180ms ease, color 160ms ease, text-shadow 180ms ease;
+      font-variant-numeric: tabular-nums;
+      will-change: transform;
+    }
+
+    .score.pop {
+      transform: scale(1.05);
+      text-shadow: 0 0 56px rgba(255,255,255,0.24);
+    }
+
+    .score-label {
+      margin-top: 6px;
+      font-size: clamp(18px, 2.2vw, 28px);
+      color: var(--muted);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .meter {
+      width: min(94vw, 980px);
+      background: rgba(255,255,255,0.06);
+      border-radius: 999px;
+      overflow: hidden;
+      height: 22px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .meter-bar {
+      width: 0%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #39d98a 0%, #ffd166 50%, #ff9f43 75%, #ff5d73 100%);
+      transition: width 120ms linear;
+    }
+
+    .stats {
+      width: min(96vw, 980px);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .card {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 14px;
+      text-align: center;
+      backdrop-filter: blur(8px);
+    }
+
+    .card .k {
+      font-size: 12px;
+      letter-spacing: 1.2px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .card .v {
+      font-size: clamp(22px, 4vw, 38px);
+      font-weight: 800;
+      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      width: min(96vw, 980px);
+      justify-content: center;
+    }
+
+    button {
+      border: none;
+      border-radius: 16px;
+      padding: 14px 12px;
+      min-height: 54px;
+      font-size: 15px;
+      font-weight: 800;
+      color: white;
+      background: linear-gradient(180deg, #377dff, #1f5fe0);
+      box-shadow: 0 10px 24px rgba(55,125,255,0.28);
+      cursor: pointer;
+      width: 100%;
+    }
+
+    button.secondary { background: linear-gradient(180deg, #404b70, #29314c); box-shadow: none; }
+    button.warn { background: linear-gradient(180deg, #ff8f50, #db5d26); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .danger {
+      color: #ffd8d8;
+      background: rgba(255, 107, 107, 0.12);
+      border: 1px solid rgba(255, 107, 107, 0.26);
+      padding: 10px 12px;
+      border-radius: 14px;
+    }
+
+    .fullscreen-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      background: #000;
+      z-index: 20;
+      padding: 24px;
+      pointer-events: none;
+    }
+
+    body.fullscreen-mode .fullscreen-overlay {
+      display: flex;
+    }
+
+    .fullscreen-big {
+      font-size: min(42vw, 56vh);
+      line-height: 0.86;
+      font-weight: 900;
+      letter-spacing: -8px;
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      font-variant-numeric: tabular-nums;
+      transform: scale(1);
+      transition: transform 180ms ease, text-shadow 180ms ease;
+      text-shadow: 0 0 14px rgba(255,140,0,0.55), 0 0 30px rgba(255,140,0,0.42), 0 0 58px rgba(255,94,0,0.34);
+      color: #ff7a00;
+    }
+
+    .fullscreen-big.pop {
+      transform: scale(1.06);
+      text-shadow: 0 0 70px rgba(255,255,255,0.26);
+    }
+
+    .fullscreen-caption {
+      display: none;
+    }
+
+    .low { color: #ff7a00; }
+    .medium { color: #ff7a00; }
+    .high { color: #ff7a00; }
+    .extreme { color: #ff7a00; }
+
+    @media (max-width: 720px) {
+      .app {
+        gap: 10px;
+        padding-left: 10px;
+        padding-right: 10px;
+      }
+
+      .stats {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .topbar, .footer {
+        justify-content: center;
+      }
+
+      .score-wrap {
+        width: 100%;
+        padding: 14px 12px 18px;
+        border-radius: 22px;
+      }
+
+      .score {
+        font-size: clamp(92px, 24vw, 180px);
+        letter-spacing: -3px;
+      }
+
+      .controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .topbar {
+        gap: 8px;
+      }
+
+      .badge {
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+
+      .stats {
+        grid-template-columns: 1fr;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+      }
+
+      button {
+        min-height: 56px;
+        font-size: 16px;
+      }
+
+      .subtitle,
+      .hint {
+        font-size: 13px;
+      }
+    }
+      .topbar, .footer { justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <div class="topbar">
+      <div class="badge">Status: <strong id="statusText">Aguardando início</strong></div>
+      <div class="badge">Modo: <strong id="modeText">Repouso</strong></div>
+      <div class="badge">Sensor: <strong id="permText">Não iniciado</strong></div>
+    </div>
+
+    <div class="main">
+      <div class="title">Impactômetro Suave</div>
+      <div class="subtitle">
+        Fixe o celular firmemente no saco de pancadas, inicie os sensores, espere a calibração em repouso e arme o golpe. A tela cheia mantém o valor do último impacto por alguns instantes para facilitar a leitura entre uma pancada e outra.
+      </div>
+
+      <div class="score-wrap">
+        <div class="impact-state" id="impactState">Pronto para calibrar</div>
+        <h1 class="score low" id="score">0</h1>
+        <div class="score-label">Pontos de impacto</div>
+      </div>
+
+      <div class="meter"><div class="meter-bar" id="meterBar"></div></div>
+
+      <div class="stats">
+        <div class="card"><div class="k">Pico atual</div><div class="v" id="peakG">0.00 g</div></div>
+        <div class="card"><div class="k">Melhor golpe</div><div class="v" id="bestScore">0</div></div>
+        <div class="card"><div class="k">Sensibilidade</div><div class="v" id="sensValue">1.00x</div></div>
+        <div class="card"><div class="k">Diagnóstico</div><div class="v" id="diagValue" style="font-size:18px; line-height:1.2;">Aguardando</div></div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="controls">
+        <button id="startBtn">Iniciar sensores</button>
+        <button id="armBtn" class="secondary" disabled>Armar golpe</button>
+        <button id="fullscreenBtn" class="secondary">Tela cheia</button>
+        <button id="moreBtn" class="secondary">+ Sensibilidade</button>
+        <button id="lessBtn" class="secondary">- Sensibilidade</button>
+        <button id="resetBtn" class="warn">Zerar recorde</button>
+      </div>
+      <div class="hint" id="hintBox">
+        Use de preferência Chrome no Android e abra a página por HTTPS. Esta versão combina o placar em tela cheia e a retenção suave do último golpe para leitura mais confortável.
+      </div>
+    </div>
+  </div>
+
+  <div class="fullscreen-overlay" id="fullscreenOverlay">
+    <div class="fullscreen-big low" id="fullscreenBig">0</div>
+    <div class="fullscreen-caption" id="fullscreenCaption">Impacto</div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const ui = {
+      statusText: $('statusText'),
+      modeText: $('modeText'),
+      permText: $('permText'),
+      impactState: $('impactState'),
+      score: $('score'),
+      peakG: $('peakG'),
+      bestScore: $('bestScore'),
+      sensValue: $('sensValue'),
+      diagValue: $('diagValue'),
+      meterBar: $('meterBar'),
+      startBtn: $('startBtn'),
+      armBtn: $('armBtn'),
+      fullscreenBtn: $('fullscreenBtn'),
+      moreBtn: $('moreBtn'),
+      lessBtn: $('lessBtn'),
+      resetBtn: $('resetBtn'),
+      hintBox: $('hintBox'),
+      fullscreenBig: $('fullscreenBig'),
+      fullscreenCaption: $('fullscreenCaption'),
+      appRoot: $('appRoot')
+    };
+
+    const state = {
+      started: false,
+      armed: false,
+      inImpact: false,
+      calibrating: false,
+      listenerAttached: false,
+      sensorSeen: false,
+      sensorCheckTimer: null,
+      sensorRef: null,
+      sensitivity: Number(localStorage.getItem('impactSensitivity') || 1),
+      bestScore: Number(localStorage.getItem('impactBestScore') || 0),
+      baselineMag: 9.81,
+      baselineSamples: [],
+      noiseSamples: [],
+      noiseLevel: 0,
+      liveG: 0,
+      peakG: 0,
+      lastNorm: 0,
+      lastTs: 0,
+      cooldownUntil: 0,
+      armUntil: 0,
+      impactStartedAt: 0,
+      impactWindow: [],
+      displayScore: 0,
+      heldScore: 0,
+      smoothScore: 0,
+      targetScore: 0,
+      holdUntil: 0,
+      popTimer: null,
+      renderRaf: null
+    };
+
+    const CFG = {
+      gravity: 9.81,
+      calibrationMs: 2500,
+      armWindowMs: 8000,
+      impactWindowMs: 800,
+      cooldownMs: 1400,
+      minTriggerG: 1.8,
+      minJerk: 14,
+      displayMaxScore: 9999,
+      meterCapG: 12,
+      defaultNoiseFloor: 0.18,
+      smoothUp: 0.35,
+      smoothDown: 0.12,
+      holdDisplayMs: 1200,
+      idleFadeFloor: 0
+    };
+
+    function saveSettings() {
+      localStorage.setItem('impactSensitivity', String(state.sensitivity));
+      localStorage.setItem('impactBestScore', String(state.bestScore));
+    }
+
+    function setStatus(text) { ui.statusText.textContent = text; }
+    function setMode(text) { ui.modeText.textContent = text; }
+    function setPerm(text) { ui.permText.textContent = text; }
+    function setImpactState(text) { ui.impactState.textContent = text; }
+    function setDiag(text) { ui.diagValue.textContent = text; }
+
+    function getImpactClass(score) {
+      if (score < 1200) return 'low';
+      if (score < 2500) return 'medium';
+      if (score < 4200) return 'high';
+      return 'extreme';
+    }
+
+    function applyImpactClass(el, score) {
+      el.classList.remove('low', 'medium', 'high', 'extreme');
+      el.classList.add(getImpactClass(score));
+    }
+
+    function popScore() {
+      ui.score.classList.remove('pop');
+      ui.fullscreenBig.classList.remove('pop');
+      void ui.score.offsetWidth;
+      ui.score.classList.add('pop');
+      ui.fullscreenBig.classList.add('pop');
+      clearTimeout(state.popTimer);
+      state.popTimer = setTimeout(() => {
+        ui.score.classList.remove('pop');
+        ui.fullscreenBig.classList.remove('pop');
+      }, 200);
+    }
+
+    function updateScoreVisuals(score) {
+      const rounded = Math.round(score);
+      ui.score.textContent = rounded;
+      ui.fullscreenBig.textContent = rounded;
+      applyImpactClass(ui.score, rounded);
+      applyImpactClass(ui.fullscreenBig, rounded);
+    }
+
+    function updateUI() {
+      ui.bestScore.textContent = Math.round(state.bestScore);
+      ui.sensValue.textContent = `${state.sensitivity.toFixed(2)}x`;
+      ui.peakG.textContent = `${state.liveG.toFixed(2)} g`;
+      const pct = Math.max(0, Math.min(100, (state.liveG / CFG.meterCapG) * 100));
+      ui.meterBar.style.width = pct + '%';
+      ui.armBtn.disabled = !state.started || state.calibrating;
+    }
+
+    function vectorMagnitude(x, y, z) {
+      return Math.sqrt((x || 0) ** 2 + (y || 0) ** 2 + (z || 0) ** 2);
+    }
+
+    function beginCalibration() {
+      state.armed = false;
+      state.inImpact = false;
+      state.impactWindow = [];
+      state.liveG = 0;
+      state.peakG = 0;
+      state.lastNorm = 0;
+      state.lastTs = 0;
+      state.holdUntil = 0;
+      state.targetScore = 0;
+      state.heldScore = 0;
+      state.calibrating = true;
+      state.baselineSamples = [];
+      state.noiseSamples = [];
+      setStatus('Calibrando');
+      setMode('Repouso');
+      setImpactState('Mantenha o saco totalmente parado...');
+      setDiag('Calibrando');
+      const startedAt = performance.now();
+
+      function finishCalibration() {
+        if (!state.baselineSamples.length) {
+          state.baselineMag = CFG.gravity;
+          state.noiseLevel = CFG.defaultNoiseFloor;
+        } else {
+          const avg = state.baselineSamples.reduce((a, b) => a + b, 0) / state.baselineSamples.length;
+          const noiseAvg = state.noiseSamples.length
+            ? state.noiseSamples.reduce((a, b) => a + b, 0) / state.noiseSamples.length
+            : CFG.defaultNoiseFloor;
+          state.baselineMag = avg;
+          state.noiseLevel = Math.max(CFG.defaultNoiseFloor, noiseAvg);
+        }
+        state.calibrating = false;
+        setStatus('Sensores ativos');
+        setMode('Pronto');
+        setImpactState('Calibração concluída. Toque em Armar golpe.');
+        setDiag('OK');
+        updateUI();
+      }
+
+      function check() {
+        if (performance.now() - startedAt >= CFG.calibrationMs) {
+          finishCalibration();
+        } else {
+          requestAnimationFrame(check);
+        }
+      }
+      requestAnimationFrame(check);
+    }
+
+    function armForImpact() {
+      if (!state.started || state.calibrating) return;
+      state.liveG = 0;
+      state.peakG = 0;
+      state.lastNorm = 0;
+      state.lastTs = 0;
+      state.holdUntil = 0;
+      state.targetScore = 0;
+      state.heldScore = 0;
+      state.armed = true;
+      state.inImpact = false;
+      state.peakG = 0;
+      state.impactWindow = [];
+      state.armUntil = performance.now() + CFG.armWindowMs;
+      setMode('Armado');
+      setImpactState('Golpeie agora!');
+      setDiag('Armado');
+      updateUI();
+    }
+
+    function disarm(reason = 'Pronto') {
+      state.armed = false;
+      state.inImpact = false;
+      state.impactWindow = [];
+      setMode('Pronto');
+      setImpactState(reason);
+      updateUI();
+    }
+
+    function computeScore(peakG, jerkPeak, avgG) {
+      const raw = (
+        peakG * 520 +
+        avgG * 240 +
+        Math.min(jerkPeak, 80) * 26
+      ) * state.sensitivity;
+      return Math.max(0, Math.min(CFG.displayMaxScore, Math.round(raw)));
+    }
+
+    function finalizeImpact() {
+      if (!state.impactWindow.length) {
+        disarm('Nenhum golpe detectado');
+        return;
+      }
+
+      let peakG = 0;
+      let jerkPeak = 0;
+      let sumG = 0;
+      for (const p of state.impactWindow) {
+        peakG = Math.max(peakG, p.g);
+        jerkPeak = Math.max(jerkPeak, p.jerk);
+        sumG += p.g;
+      }
+
+      const avgG = sumG / state.impactWindow.length;
+      const score = computeScore(peakG, jerkPeak, avgG);
+      const isNewRecord = score > state.bestScore;
+
+      state.targetScore = score;
+      state.heldScore = score;
+      state.holdUntil = performance.now() + CFG.holdDisplayMs;
+      state.peakG = peakG;
+      state.liveG = peakG;
+
+      if (isNewRecord) {
+        state.bestScore = score;
+        saveSettings();
+      }
+
+      setMode('Resultado');
+      setStatus('Golpe medido');
+      setImpactState(isNewRecord ? 'Novo recorde!' : 'Impacto registrado');
+      setDiag(isNewRecord ? 'Recorde' : 'Capturado');
+      state.cooldownUntil = performance.now() + CFG.cooldownMs;
+      state.armed = false;
+      state.inImpact = false;
+      state.impactWindow = [];
+      popScore();
+      updateUI();
+    }
+
+    function processMotion(e) {
+      state.sensorSeen = true;
+      const now = performance.now();
+      const a = e.accelerationIncludingGravity || e.acceleration;
+      if (!a) return;
+
+      const mag = vectorMagnitude(a.x, a.y, a.z);
+
+      if (state.calibrating) {
+        state.baselineSamples.push(mag);
+        const noiseG = Math.abs(mag - CFG.gravity) / CFG.gravity;
+        state.noiseSamples.push(noiseG);
+        return;
+      }
+
+      const normG = Math.abs(mag - state.baselineMag) / CFG.gravity;
+      const dt = Math.max(0.008, (now - (state.lastTs || now)) / 1000);
+      const jerk = Math.abs(normG - state.lastNorm) / dt;
+      state.lastNorm = normG;
+      state.lastTs = now;
+      state.liveG = normG;
+
+      if (state.armed && now > state.armUntil) {
+        disarm('Janela encerrada. Arme novamente.');
+        setDiag('Tempo esgotado');
+        return;
+      }
+
+      if (now < state.cooldownUntil) return;
+      if (!state.armed) return;
+
+      const dynamicThreshold = Math.max(CFG.minTriggerG, state.noiseLevel * 5.2);
+      const triggered = normG >= dynamicThreshold || (normG >= (dynamicThreshold * 0.72) && jerk >= CFG.minJerk);
+
+      if (triggered && !state.inImpact) {
+        state.inImpact = true;
+        state.impactStartedAt = now;
+        state.impactWindow = [];
+        setMode('Capturando');
+        setImpactState('Impacto em análise...');
+        setDiag('Capturando');
+      }
+
+      if (state.inImpact) {
+        state.impactWindow.push({ g: normG, jerk, t: now });
+        state.peakG = Math.max(state.peakG, normG);
+        state.liveG = Math.max(state.liveG, normG);
+        if (now - state.impactStartedAt >= CFG.impactWindowMs) {
+          finalizeImpact();
+        }
+      }
+    }
+
+    async function startSensors() {
+      try {
+        setDiag('Iniciando');
+
+        if (!window.isSecureContext) {
+          throw new Error('Abra este app em HTTPS no Android para liberar os sensores.');
+        }
+
+        if (typeof DeviceMotionEvent === 'undefined' && typeof Accelerometer === 'undefined') {
+          throw new Error('Este navegador Android não disponibiliza API de sensor compatível.');
+        }
+
+        state.sensorSeen = false;
+
+        if (!state.listenerAttached) {
+          if (typeof Accelerometer !== 'undefined') {
+            try {
+              const sensor = new Accelerometer({ frequency: 60 });
+              sensor.addEventListener('reading', () => {
+                processMotion({
+                  accelerationIncludingGravity: { x: sensor.x || 0, y: sensor.y || 0, z: sensor.z || 0 }
+                });
+              });
+              sensor.start();
+              state.sensorRef = sensor;
+            } catch (_) {
+              window.addEventListener('devicemotion', processMotion, { passive: true });
+            }
+          } else {
+            window.addEventListener('devicemotion', processMotion, { passive: true });
+          }
+          state.listenerAttached = true;
+        }
+
+        state.started = true;
+        setPerm('Ativo');
+        setStatus('Sensores ativos');
+        setMode('Calibrando');
+        beginCalibration();
+        updateUI();
+
+        clearTimeout(state.sensorCheckTimer);
+        state.sensorCheckTimer = setTimeout(() => {
+          if (!state.sensorSeen) {
+            setPerm('Sem leitura');
+            setStatus('Sensor sem resposta');
+            setImpactState('O navegador abriu, mas o acelerômetro não respondeu.');
+            setDiag('Sem leitura');
+            ui.hintBox.innerHTML = '<div class="danger">Nenhuma leitura do acelerômetro foi recebida. Abra o link diretamente no Chrome do Android, não dentro de visualizador embutido. Verifique também permissões de sensores do navegador e do aparelho.</div>';
+          } else {
+            setDiag('Sensor OK');
+          }
+        }, 3000);
+      } catch (err) {
+        setDiag('Falha');
+        setPerm('Falha');
+        setStatus('Falha ao iniciar');
+        setImpactState(err.message || 'Não foi possível acessar os sensores.');
+        ui.hintBox.innerHTML = `<div class="danger">${err.message || 'Não foi possível acessar os sensores.'}<br><br>No Android, use de preferência o Chrome e abra a página por HTTPS.</div>`;
+      }
+    }
+
+    async function enterFullscreen() {
+      const el = document.documentElement;
+      try {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          return true;
+        }
+
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        } else {
+          throw new Error('API de tela cheia não disponível neste navegador.');
+        }
+
+        try {
+          await screen.orientation?.lock?.('portrait');
+        } catch (_) {}
+
+        setDiag('Tela cheia OK');
+        setStatus('Modo tela cheia ativado.');
+        return true;
+      } catch (err) {
+        setDiag('Tela cheia bloqueada');
+        setStatus('O navegador bloqueou a tela cheia neste ambiente.');
+        ui.hintBox.innerHTML = '<div class="danger">A tela cheia foi bloqueada pelo navegador ou pelo ambiente embutido. Teste abrindo o link diretamente no Chrome do Android. Em visualizadores internos e WebViews, a API de tela cheia pode não funcionar.</div>';
+        return false;
+      }
+    }
+
+    function syncFullscreenState() {
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      document.body.classList.toggle('fullscreen-mode', isFs);
+      if (isFs) {
+        setDiag('Tela cheia ativa');
+      }
+    }
+
+    async function exitFullscreen() {
+      try {
+        if (document.exitFullscreen && document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen && document.webkitFullscreenElement) {
+          document.webkitExitFullscreen();
+        }
+      } catch (_) {}
+    }
+
+    function renderLoop() {
+      const now = performance.now();
+
+      if (now < state.holdUntil) {
+        state.targetScore = state.heldScore;
+      } else {
+        state.targetScore = CFG.idleFadeFloor;
+      }
+
+      const diff = state.targetScore - state.smoothScore;
+      const factor = diff > 0 ? CFG.smoothUp : CFG.smoothDown;
+      state.smoothScore += diff * factor;
+
+      if (Math.abs(diff) < 0.3) {
+        state.smoothScore = state.targetScore;
+      }
+
+      updateScoreVisuals(state.smoothScore);
+      updateUI();
+      state.renderRaf = requestAnimationFrame(renderLoop);
+    }
+
+    ui.startBtn.addEventListener('click', async () => {
+      const fullscreenOk = await enterFullscreen();
+      if (!state.started) {
+        await startSensors();
+      } else {
+        beginCalibration();
+      }
+    });
+
+    ui.armBtn.addEventListener('click', async () => {
+      await enterFullscreen();
+      armForImpact();
+    });
+
+    ui.fullscreenBtn.addEventListener('click', enterFullscreen);
+
+    ui.moreBtn.addEventListener('click', () => {
+      state.sensitivity = Math.min(3, +(state.sensitivity + 0.1).toFixed(2));
+      saveSettings();
+      updateUI();
+    });
+
+    ui.lessBtn.addEventListener('click', () => {
+      state.sensitivity = Math.max(0.3, +(state.sensitivity - 0.1).toFixed(2));
+      saveSettings();
+      updateUI();
+    });
+
+    ui.resetBtn.addEventListener('click', () => {
+      state.bestScore = 0;
+      state.liveG = 0;
+      state.peakG = 0;
+      state.targetScore = 0;
+      state.heldScore = 0;
+      state.smoothScore = 0;
+      state.holdUntil = 0;
+      saveSettings();
+      setImpactState('Recorde zerado');
+      setDiag('Zerado');
+      updateUI();
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenState);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenState);
+
+    ui.fullscreenBig.addEventListener('click', async () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        await exitFullscreen();
+      }
+    });
+
+    document.getElementById('fullscreenOverlay').addEventListener('click', async () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        await exitFullscreen();
+      }
+    });
+
+    let wakeLock = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (_) {}
+    }
+
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible') {
+        await requestWakeLock();
+      }
+    });
+
+    window.addEventListener('load', async () => {
+      setDiag('Pronto');
+      updateUI();
+      updateScoreVisuals(0);
+      renderLoop();
+      await requestWakeLock();
+      if (!window.isSecureContext) {
+        ui.hintBox.innerHTML = '<div class="danger">Atenção: no Android, sensores de movimento no navegador tendem a exigir HTTPS.</div>';
+      }
+    });
+  </script>
+</body>
+</html>
